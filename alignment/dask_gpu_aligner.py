@@ -132,7 +132,6 @@ def _worker_align_slice(
         "hits": adjusted_hits,
     }
 
-
 def run_distributed_gpu_alignment(
     seq_encoded: np.ndarray,
     grna_encoded: np.ndarray,
@@ -140,6 +139,8 @@ def run_distributed_gpu_alignment(
     gpu_kernel_runner: Callable[[np.ndarray, np.ndarray, int], List[Tuple[int, int]]],
     n_gpus: Optional[int] = None,
     partitions_per_worker: int = 1,
+    score_hits: bool = False,
+    scoring_config: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     Coordinate sequence alignment across multiple GPUs using Dask.
@@ -207,7 +208,18 @@ def run_distributed_gpu_alignment(
         key = res["gpu_id"] if res["gpu_id"] is not None else f"chunk_{res['chunk_index']}"
         bases_per_gpu[key] = bases_per_gpu.get(key, 0) + (res["logical_end"] - res["logical_start"])
 
-    all_hits.sort(key=lambda h: (h["position"], h["mismatches"]))
+    if score_hits:
+        from alignment.scoring import score_off_target_hits
+
+        all_hits = score_off_target_hits(
+            all_hits,
+            seq_encoded=seq_arr,
+            grna_encoded=grna_arr,
+            config=scoring_config,
+        )
+    else:
+        all_hits.sort(key=lambda h: (h["position"], h["mismatches"]))
+
     active_workers = min(target_gpus, len(chunk_results))
 
     return {
