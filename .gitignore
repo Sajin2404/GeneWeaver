@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 data/
 "@ | Out-File -FilePath .gitignore -Encoding utf8
+align.py
