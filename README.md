@@ -62,11 +62,12 @@ GeneWeaver separates genomic ingestion, distributed partition scheduling, shared
 
 ## Weekly Progress
 
-| Milestone | Focus Area | Key Deliverables & Outcomes |
+| Week | Focus Area | Detailed Deliverables, Engineering Changes & Outcomes |
 | :--- | :--- | :--- |
-| **Week 1** | FASTA Ingestion & CPU Baseline | Built FASTA sequence loading and `uint8` encoding (`A/C/G/T/N`), implemented the deterministic CPU sliding-window baseline (`alignment/cpu_baseline.py`), and established SQLite run/hit logging (`storage/db.py`). |
-| **Week 2** | Numba CUDA Kernel & Web Workbench | Implemented `@cuda.jit` GPU alignment on NVIDIA Tesla T4 (`alignment/gpu_aligner.py`) with CPU parity checks and created the browser workbench (`web/index.html`) for timing comparisons and alignment inspection. |
-| **Week 3** | Dask Scaling, Scoring, TUI & Shared Memory | Added Dask overlap partitioning (`alignment/dask_gpu_aligner.py`), PAM/seed severity scoring (`alignment/scoring.py`), end-to-end FASTA scan runner with `180s` SLA tracking (`alignment/fasta_scan.py`), Textual TUI with red mismatch highlighting (`ui/tui.py`), and shared-memory staging in `crispr_align_kernel`. |
+| **Week 1** | FASTA Ingestion, CPU Baseline & SQLite Storage | Built streaming FASTA sequence loading and `uint8` nucleotide encoding (`A/C/G/T -> 0..3`, ambiguous/non-ACGT bases such as `N` safely handled in `parser/fasta_loader.py`), implemented the deterministic CPU sliding-window baseline (`alignment/cpu_baseline.py`) for correctness verification and speedup benchmarking, and set up SQLite run and hit persistence (`storage/db.py`). |
+| **Week 2** | Numba CUDA Alignment Kernel & Web Workbench | Authored `@cuda.jit` GPU alignment routines in `alignment/gpu_aligner.py` targeting NVIDIA Tesla T4 (`sm_75`) GPUs in Google Colab with CPU parity checks and safe non-GPU fallback handling; built the interactive web workbench (`web/index.html`) to test FASTA inputs, inspect off-target hits, monitor timing, and visualize alignment results. |
+| **Week 3** | Dask Partitioning, Biological Scoring & TUI | Implemented Dask overlap-padded partitioning (`alignment/dask_gpu_aligner.py`) with `(grna_len - 1)` boundary overlap and hit deduplication across partitions; added biological severity scoring (`alignment/scoring.py`) combining PAM motif detection (`NGG` / `NAG`) and 3' seed-region mismatch weighting wired into end-to-end FASTA scan telemetry (`alignment/fasta_scan.py`) for the **180-second (`3m`) SLA**; built the Textual terminal dashboard (`ui/tui.py`) displaying scan summary metrics and a sortable/filterable off-target hits `DataTable`. |
+| **Week 4** | CUDA Shared-Memory Optimization, TUI Mismatch Highlighting & Git Sync | Refined `crispr_align_kernel` (`alignment/gpu_aligner.py`) to stage `tile_target` (`SHARED_TILE_LEN = THREADS_PER_BLOCK + MAX_GRNA_LEN`) and `tile_grna` (`MAX_GRNA_LEN`) in `cuda.shared.array`, pad out-of-bounds/halo slots cleanly with `255`, synchronize via `cuda.syncthreads()`, and exit early once `mismatches > max_mismatches` to reduce VRAM latency; upgraded `GeneWeaverTUI` (`ui/tui.py`) with `#mutation-inspector` base-by-base alignment highlighting mutated DNA base pairs in `[bold red on #3b0d14]`, sort/filter bindings (`s`, `f`, `r`, `q`), and red mismatch indicators; ignored local scratch `align.py` and synced updates to `origin/main` ahead of Colab Tesla T4 SLA benchmarking. |
 
 ## Requirements
 
@@ -126,5 +127,58 @@ python -m http.server 8080 --directory web
 ```
 Open `http://localhost:8080` in your browser to load a `.fasta` file or test slice, inspect 3-minute SLA status, filter off-target sites, and view base-by-base alignments and PAM motifs.
 
-### Google Colab (Tesla T4)
-Pull the latest repository changes in Colab (`git -C /content/GeneWeaver pull origin main`) and run `colab_runner.ipynb` or `run_fasta_off_target_scan` with the shared-memory CUDA kernel to verify alignment parity and benchmark scan times against the `180s` SLA.
+### Google Colab Execution Guide (NVIDIA Tesla T4)
+
+Because local Windows development environments may lack an NVIDIA GPU, GeneWeaver uses **Google Colab** (`colab_runner.ipynb`) for `@cuda.jit` shared-memory execution, CPU-vs-GPU parity verification, and **180-second (`3m`) SLA** benchmarking.
+
+#### 1. Enable T4 GPU Runtime & Verify Hardware
+1. Open `colab_runner.ipynb` (or a new Colab notebook).
+2. Navigate to **Runtime > Change runtime type**, set **Hardware accelerator** to **GPU** (Tesla T4, `sm_75`, 16 GB VRAM), and save.
+3. Verify the GPU and Numba CUDA driver visibility:
+   ```bash
+   !nvidia-smi
+   ```
+   ```python
+   from alignment.gpu_aligner import is_cuda_available
+   from numba import cuda
+
+   print("CUDA available:", is_cuda_available())
+   if cuda.is_available():
+       dev = cuda.get_current_device()
+       print("Device:", dev.name, "| Compute capability:", dev.compute_capability)
+   ```
+
+#### 2. Clone Repository & Pull Latest Changes
+Colab's `/content` workspace is ephemeral and resets when the runtime recycles. Clone on a fresh runtime or pull the latest updates from `main`:
+```bash
+%cd /content
+!git clone https://github.com/Sajin2404/GeneWeaver.git
+%cd /content/GeneWeaver
+!pip install -q -r requirements.txt
+```
+
+On subsequent sessions:
+```bash
+%cd /content/GeneWeaver
+!git pull origin main
+```
+
+#### 3. Run Parity Checks & 180s SLA Benchmarks
+* **CPU vs. GPU Parity:** Run `pytest -v` in Colab to verify identical `(position, mismatches)` hits between `alignment/cpu_baseline.py` and the shared-memory `crispr_align_kernel`.
+* **JIT Warmup & SLA Timing:** Run a small warmup alignment first so Numba's initial PTX compilation overhead is separated from steady-state throughput, then run `run_fasta_off_target_scan` / `align_distributed` and verify `elapsed_sec < 180.0`.
+* **Dask Partition Sizing:** Keep Dask partition sizes aligned with available CPU cores and GPU VRAM so overlap-padded slices (`grna_len - 1`) fit comfortably inside the T4's 16 GB memory.
+
+#### 4. Persist SQLite Telemetry Across Sessions
+Because `/content` is cleared when a Colab session disconnects or times out, copy `data/geneweaver.db` and benchmark exports to Google Drive after benchmarking:
+```python
+from pathlib import Path
+import shutil
+from google.colab import drive
+
+drive.mount("/content/drive")
+out_dir = Path("/content/drive/MyDrive/GeneWeaver_runs")
+out_dir.mkdir(parents=True, exist_ok=True)
+shutil.copy2("/content/GeneWeaver/data/geneweaver.db", out_dir / "geneweaver.db")
+```
+
+> **Note:** Use Google Colab notebooks for CUDA/Dask execution, parity tests, and SLA benchmarking; run `GeneWeaverTUI` (`ui/tui.py`) inside a local interactive terminal session where Textual can render the live keyboard-driven dashboard.
