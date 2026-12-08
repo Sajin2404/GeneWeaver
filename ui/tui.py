@@ -9,6 +9,20 @@ from textual.widgets import DataTable, Footer, Header, Static
 _COMPLEMENT = {"A": "T", "T": "A", "C": "G", "G": "C"}
 
 
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
 class GeneWeaverTUI(App):
     """Terminal dashboard displaying FASTA CRISPR off-target alignment and mutation highlights."""
 
@@ -40,9 +54,9 @@ class GeneWeaverTUI(App):
 
     def __init__(self, scan_report: Dict[str, Any]) -> None:
         super().__init__()
-        self.scan_report = scan_report
-        self._hits: List[Dict[str, Any]] = list(scan_report.get("hits", []))
-        self._grna: str = str(scan_report.get("grna", "")).upper()
+        self.scan_report = scan_report or {}
+        self._hits: List[Dict[str, Any]] = list(self.scan_report.get("hits") or [])
+        self._grna: str = str(self.scan_report.get("grna") or "").upper()
         self._sort_modes = ("severity", "position", "mismatches")
         self._sort_idx = 0
         self._high_risk_only = False
@@ -64,34 +78,34 @@ class GeneWeaverTUI(App):
             rows = [
                 h
                 for h in rows
-                if float(h.get("severity_score", 0.0)) >= 0.75
-                or int(h.get("seed_mismatches", 0)) >= 1
+                if _safe_float(h.get("severity_score"), 0.0) >= 0.75
+                or _safe_int(h.get("seed_mismatches"), 0) >= 1
             ]
 
         mode = self._sort_modes[self._sort_idx % len(self._sort_modes)]
         if mode == "severity":
-            rows.sort(key=lambda h: float(h.get("severity_score", 0.0)), reverse=True)
+            rows.sort(key=lambda h: _safe_float(h.get("severity_score"), 0.0), reverse=True)
         elif mode == "position":
-            rows.sort(key=lambda h: int(h.get("position", 0)))
+            rows.sort(key=lambda h: _safe_int(h.get("position"), 0))
         elif mode == "mismatches":
-            rows.sort(key=lambda h: int(h.get("mismatches", 0)))
+            rows.sort(key=lambda h: _safe_int(h.get("mismatches"), 0))
 
         return rows
 
     def _build_visual_alignment(self, hit: Dict[str, Any]) -> str:
         mm_set = {
-            int(p)
-            for p in hit.get("mismatch_positions", [])
-            if isinstance(p, (int, float))
+            _safe_int(p, -1)
+            for p in (hit.get("mismatch_positions") or [])
+            if isinstance(p, (int, float)) and _safe_int(p, -1) >= 0
         }
         target_seq = str(hit.get("target_seq") or hit.get("sequence") or "").upper()
         grna = self._grna or str(hit.get("grna") or "").upper()
 
         length = max(len(grna), len(target_seq), (max(mm_set) + 1) if mm_set else 0)
-        pos = int(hit.get("position", 0))
-        sev = float(hit.get("severity_score", 0.0))
-        pam = str(hit.get("pam_motif", "N/A"))
-        mm_count = int(hit.get("mismatches", len(mm_set)))
+        pos = _safe_int(hit.get("position"), 0)
+        sev = _safe_float(hit.get("severity_score"), 0.0)
+        pam = str(hit.get("pam_motif") or "N/A")
+        mm_count = _safe_int(hit.get("mismatches"), len(mm_set))
 
         if length == 0:
             mm_indices = ", ".join(str(p) for p in sorted(mm_set)) or "none"
@@ -147,10 +161,11 @@ class GeneWeaverTUI(App):
         self._current_rows = visible
 
         for idx, h in enumerate(visible, start=1):
-            sev = float(h.get("severity_score", 0.0))
-            seed_mm = int(h.get("seed_mismatches", 0))
-            mm_count = int(h.get("mismatches", 0))
-            mm_positions = h.get("mismatch_positions", [])
+            pos = _safe_int(h.get("position"), 0)
+            sev = _safe_float(h.get("severity_score"), 0.0)
+            seed_mm = _safe_int(h.get("seed_mismatches"), 0)
+            mm_count = _safe_int(h.get("mismatches"), 0)
+            mm_positions = h.get("mismatch_positions") or []
 
             if mm_positions:
                 mm_indices = f"[bold red]{', '.join(str(p) for p in mm_positions)}[/bold red]"
@@ -159,10 +174,10 @@ class GeneWeaverTUI(App):
 
             if sev >= 0.75 or seed_mm >= 1:
                 sev_cell = f"[bold red]{sev:.4f}[/bold red]"
-                pos_cell = f"[bold yellow]{int(h['position']):,}[/bold yellow]"
+                pos_cell = f"[bold yellow]{pos:,}[/bold yellow]"
             else:
                 sev_cell = f"[green]{sev:.4f}[/green]"
-                pos_cell = f"{int(h['position']):,}"
+                pos_cell = f"{pos:,}"
 
             mm_cell = f"[bold red]{mm_count}[/bold red]" if mm_count > 0 else "0"
 
@@ -172,8 +187,8 @@ class GeneWeaverTUI(App):
                 sev_cell,
                 mm_cell,
                 str(seed_mm),
-                str(h.get("pam_motif", "N/A")),
-                str(h.get("pam_offset_bp", "-")),
+                str(h.get("pam_motif") or "N/A"),
+                str(h.get("pam_offset_bp") if h.get("pam_offset_bp") is not None else "-"),
                 mm_indices,
             )
 
@@ -187,12 +202,28 @@ class GeneWeaverTUI(App):
 
     def on_mount(self) -> None:
         r = self.scan_report
-        sla_status = "PASS (<3m)" if r["within_3m_sla"] else "OVER 3m SLA"
+        elapsed = _safe_float(r.get("elapsed_sec"), 0.0)
+        if "within_3m_sla" in r:
+            within_sla = bool(r.get("within_3m_sla"))
+        else:
+            within_sla = elapsed < 180.0
+
+        sla_status = "PASS (<3m)" if within_sla else "OVER 3m SLA"
+        fasta_file = str(r.get("fasta_file") or "N/A")
+        contig_id = str(r.get("contig_id") or "N/A")
+        seq_len = _safe_int(r.get("seq_len"), 0)
+        workers_used = _safe_int(r.get("workers_used"), 0)
+        requested_gpus = _safe_int(r.get("requested_gpus"), 0)
+        chunks_processed = _safe_int(r.get("chunks_processed"), 0)
+        throughput = _safe_float(r.get("throughput_bp_per_sec"), 0.0)
+        hit_count = _safe_int(r.get("hit_count"), len(self._hits))
+        bases_per_gpu = r.get("bases_per_gpu") if r.get("bases_per_gpu") is not None else "{}"
+
         summary = (
-            f"FASTA: {r['fasta_file']} ({r['contig_id']}) | Seq: {r['seq_len']:,} bp | "
-            f"Workers: {r['workers_used']}/{r['requested_gpus']} | Chunks: {r['chunks_processed']}\n"
-            f"Elapsed: {r['elapsed_sec']:.2f}s [{sla_status}] | Throughput: {r['throughput_bp_per_sec']:,.0f} bp/s | "
-            f"Off-Target Hits: {r['hit_count']} | Bases/GPU: {r['bases_per_gpu']}"
+            f"FASTA: {fasta_file} ({contig_id}) | Seq: {seq_len:,} bp | "
+            f"Workers: {workers_used}/{requested_gpus} | Chunks: {chunks_processed}\n"
+            f"Elapsed: {elapsed:.2f}s [{sla_status}] | Throughput: {throughput:,.0f} bp/s | "
+            f"Off-Target Hits: {hit_count} | Bases/GPU: {bases_per_gpu}"
         )
         self.query_one("#summary-bar", Static).update(summary)
 
