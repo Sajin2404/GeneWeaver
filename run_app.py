@@ -4,16 +4,51 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from Bio import SeqIO
 import numpy as np
 
 from alignment.cpu_baseline import CPUBaselineAlignment, run_cpu_benchmark
 from alignment.fasta_scan import SLA_SECONDS, run_fasta_off_target_scan
 from alignment.gpu_aligner import is_cuda_available, run_gpu_alignment
 from app_core.logging_setup import configure_logging, get_logger
-from parser.fasta_loader import encode_dna, load_fasta_encoded
+
+try:
+    from parser.fasta_loader import encode_dna, load_fasta_encoded
+except ImportError:
+    from alignment.scoring import encode_dna as _scoring_encode_dna
+
+    def encode_dna(seq: str) -> np.ndarray:
+        return np.asarray(_scoring_encode_dna(seq), dtype=np.uint8)
+
+    def load_fasta_encoded(fasta_path: Path):
+        record = next(SeqIO.parse(str(fasta_path), "fasta"), None)
+        if record is None:
+            raise ValueError(f"No FASTA records found in {fasta_path}")
+        contig_id = str(record.id or record.name or "contig_0")
+        return contig_id, encode_dna(str(record.seq))
+
 
 logger = get_logger("geneweaver.cli")
 VALID_BASES = set("ACGTN")
+
+
+def _normalize_hits(hits) -> list:
+    if hits is None:
+        return []
+    if isinstance(hits, np.ndarray):
+        items = hits.tolist()
+    else:
+        items = list(hits)
+    normalized = []
+    for item in items:
+        if isinstance(item, dict):
+            normalized.append(json.dumps(item, sort_keys=True, default=str))
+        elif isinstance(item, list):
+            normalized.append(tuple(item))
+        else:
+            normalized.append(item)
+    return normalized
 
 
 def validate_grna(grna: str) -> str:
@@ -243,8 +278,8 @@ def main(argv: list[str] | None = None) -> int:
                 sample_seq = rng.integers(0, 5, size=200_000, dtype=np.uint8)
                 sample_grna = encode_dna(grna[:20]) if len(grna) >= 20 else rng.integers(0, 4, size=20, dtype=np.uint8)
                 cpu_aligner = CPUBaselineAlignment(max_mismatches=args.max_mismatches)
-                cpu_hits = _run_cpu_hits(cpu_aligner, sample_seq, sample_grna, args.max_mismatches)
-                gpu_hits = runner(sample_seq, sample_grna, args.max_mismatches)
+                cpu_hits = _normalize_hits(_run_cpu_hits(cpu_aligner, sample_seq, sample_grna, args.max_mismatches))
+                gpu_hits = _normalize_hits(runner(sample_seq, sample_grna, args.max_mismatches))
                 parity_match = set(cpu_hits) == set(gpu_hits)
 
             bench_payload = {

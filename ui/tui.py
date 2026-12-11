@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Footer, Header, Static
@@ -21,6 +22,14 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return int(val)
     except (TypeError, ValueError):
         return default
+
+
+def _format_bases_per_gpu(raw_bases: Any) -> str:
+    if isinstance(raw_bases, dict) and raw_bases:
+        return escape(", ".join(f"{k}={_safe_int(v):,}" for k, v in raw_bases.items()))
+    if raw_bases is not None and str(raw_bases).strip():
+        return escape(str(raw_bases))
+    return "N/A"
 
 
 class GeneWeaverTUI(App):
@@ -104,14 +113,14 @@ class GeneWeaverTUI(App):
         length = max(len(grna), len(target_seq), (max(mm_set) + 1) if mm_set else 0)
         pos = _safe_int(hit.get("position"), 0)
         sev = _safe_float(hit.get("severity_score"), 0.0)
-        pam = str(hit.get("pam_motif") or "N/A")
+        pam = escape(str(hit.get("pam_motif") or "N/A"))
         mm_count = _safe_int(hit.get("mismatches"), len(mm_set))
 
         if length == 0:
             mm_indices = ", ".join(str(p) for p in sorted(mm_set)) or "none"
             return (
                 f"Locus: [bold]{pos:,}[/bold] | Severity: {sev:.4f} | PAM: [cyan]{pam}[/cyan] | "
-                f"Mutated indices: [bold red]{mm_indices}[/bold red]"
+                f"Mutated indices: [bold red]{escape(mm_indices)}[/bold red]"
             )
 
         grna_cells: List[str] = []
@@ -131,12 +140,12 @@ class GeneWeaverTUI(App):
                 g_base in "ACGT" and t_base in "ACGT" and g_base != t_base
             )
 
-            grna_cells.append(f"[cyan]{g_base}[/cyan]")
+            grna_cells.append(f"[cyan]{escape(g_base)}[/cyan]")
             if is_mutated:
-                target_cells.append(f"[bold red on #3b0d14]{t_base}[/bold red on #3b0d14]")
+                target_cells.append(f"[bold red on #3b0d14]{escape(t_base)}[/bold red on #3b0d14]")
                 marker_cells.append("[bold red]▲[/bold red]")
             else:
-                target_cells.append(f"[green]{t_base}[/green]")
+                target_cells.append(f"[green]{escape(t_base)}[/green]")
                 marker_cells.append("[dim]|[/dim]")
 
         return (
@@ -168,7 +177,8 @@ class GeneWeaverTUI(App):
             mm_positions = h.get("mismatch_positions") or []
 
             if mm_positions:
-                mm_indices = f"[bold red]{', '.join(str(p) for p in mm_positions)}[/bold red]"
+                indices_text = escape(", ".join(str(p) for p in mm_positions))
+                mm_indices = f"[bold red]{indices_text}[/bold red]"
             else:
                 mm_indices = "[green]none (exact)[/green]"
 
@@ -187,8 +197,8 @@ class GeneWeaverTUI(App):
                 sev_cell,
                 mm_cell,
                 str(seed_mm),
-                str(h.get("pam_motif") or "N/A"),
-                str(h.get("pam_offset_bp") if h.get("pam_offset_bp") is not None else "-"),
+                escape(str(h.get("pam_motif") or "N/A")),
+                escape(str(h.get("pam_offset_bp") if h.get("pam_offset_bp") is not None else "-")),
                 mm_indices,
             )
 
@@ -209,21 +219,21 @@ class GeneWeaverTUI(App):
             within_sla = elapsed < 180.0
 
         sla_status = "PASS (<3m)" if within_sla else "OVER 3m SLA"
-        fasta_file = str(r.get("fasta_file") or "N/A")
-        contig_id = str(r.get("contig_id") or "N/A")
+        fasta_file = escape(str(r.get("fasta_file") or "N/A"))
+        contig_id = escape(str(r.get("contig_id") or "N/A"))
         seq_len = _safe_int(r.get("seq_len"), 0)
         workers_used = _safe_int(r.get("workers_used"), 0)
         requested_gpus = _safe_int(r.get("requested_gpus"), 0)
         chunks_processed = _safe_int(r.get("chunks_processed"), 0)
         throughput = _safe_float(r.get("throughput_bp_per_sec"), 0.0)
         hit_count = _safe_int(r.get("hit_count"), len(self._hits))
-        bases_per_gpu = r.get("bases_per_gpu") if r.get("bases_per_gpu") is not None else "{}"
+        bases_str = _format_bases_per_gpu(r.get("bases_per_gpu"))
 
         summary = (
             f"FASTA: {fasta_file} ({contig_id}) | Seq: {seq_len:,} bp | "
             f"Workers: {workers_used}/{requested_gpus} | Chunks: {chunks_processed}\n"
-            f"Elapsed: {elapsed:.2f}s [{sla_status}] | Throughput: {throughput:,.0f} bp/s | "
-            f"Off-Target Hits: {hit_count} | Bases/GPU: {bases_per_gpu}"
+            f"Elapsed: {elapsed:.2f}s [{escape(sla_status)}] | Throughput: {throughput:,.0f} bp/s | "
+            f"Off-Target Hits: {hit_count} | Bases/GPU: {bases_str}"
         )
         self.query_one("#summary-bar", Static).update(summary)
 
