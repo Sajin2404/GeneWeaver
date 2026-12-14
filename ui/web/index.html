@@ -1,0 +1,546 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeneWeaver — CRISPR Off-Target Alignment Workbench</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #0f1420;
+      --border: #253047;
+      --accent: #f59e0b;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.22);
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+    }
+    .badge.ok { color: var(--green); border-color: rgba(34,197,94,0.4); }
+    .container { max-width: 1320px; margin: 0 auto; padding: 20px 24px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab.active {
+      color: #0b0f17;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-family: var(--mono);
+      font-size: 0.9rem;
+    }
+    input[type="file"] { font-size: 0.85rem; color: var(--muted); }
+    .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 0.88rem; }
+    .checks label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); margin: 0; cursor: pointer; }
+    .btn {
+      background: var(--accent);
+      color: #0b0f17;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.84rem;
+    }
+    .summary-bar {
+      border: 1px solid var(--accent);
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .inspector {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-family: var(--mono);
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+    .inspector-meta { margin-bottom: 10px; font-size: 0.9rem; }
+    .align-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+    .align-label { width: 78px; color: var(--muted); font-size: 0.85rem; flex-shrink: 0; }
+    .cell {
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+    .cell.grna { color: var(--cyan); }
+    .cell.match { color: var(--green); }
+    .cell.pipe { color: #64748b; font-weight: 400; }
+    .cell.mut { color: var(--red); background: var(--red-bg); border: 1px solid rgba(239,68,68,0.45); }
+    .cell.tri { color: var(--red); }
+    .seed-tag {
+      margin-left: 10px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+    }
+    th, td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th { background: #182032; color: var(--cyan); cursor: pointer; user-select: none; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.08); }
+    tbody tr.selected { background: rgba(245, 158, 11, 0.16); }
+    .risk-high { color: var(--red); font-weight: 700; }
+    .risk-low { color: var(--green); }
+    .error-box {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid var(--red);
+      color: #fca5a5;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>GeneWeaver <span style="color:var(--muted);font-weight:400;">CRISPR Off-Target Workbench</span></h1>
+    <div id="hw-status" class="badge">Checking hardware...</div>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab active" data-tab="single">Single gRNA Scan</button>
+      <button class="tab" data-tab="batch">Batch gRNA Ranker</button>
+    </div>
+
+    <div id="error-box" class="error-box"></div>
+
+    <div id="panel-single" class="card">
+      <form id="single-form">
+        <div class="grid">
+          <div>
+            <label>Guide RNA (gRNA Sequence)</label>
+            <input type="text" id="grna" value="ACGTACGTACGTACGTACGT" required />
+          </div>
+          <div>
+            <label>Max Mismatches (0–8)</label>
+            <input type="number" id="max-mm" value="3" min="0" max="8" />
+          </div>
+          <div>
+            <label>Compute Backend</label>
+            <select id="backend">
+              <option value="auto">auto (CUDA if available)</option>
+              <option value="cpu">cpu (Baseline)</option>
+              <option value="gpu">gpu (CUDA Kernel)</option>
+            </select>
+          </div>
+          <div>
+            <label>Target FASTA File</label>
+            <input type="file" id="fasta-file" accept=".fa,.fasta,.fna,.txt" />
+          </div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="use-demo" checked /> Use built-in synthetic demo FASTA (1,020 bp, 2 hits)</label>
+          <label><input type="checkbox" id="parity-check" /> Run CPU/GPU parity check (200k bp sample)</label>
+          <button type="submit" id="scan-btn" class="btn" style="margin-left:auto;">Run Off-Target Scan</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="panel-batch" class="card hidden">
+      <form id="batch-form">
+        <div class="grid">
+          <div style="grid-column: span 2;">
+            <label>Candidate gRNAs (one per line or comma-separated)</label>
+            <textarea id="batch-grnas" rows="3">ACGTACGTACGTACGTACGT
+GGGGGGGGGGGGGGGGGGGG
+TGCATGCATGCATGCATGCA</textarea>
+          </div>
+          <div>
+            <label>Max Mismatches</label>
+            <input type="number" id="batch-mm" value="3" min="0" max="8" />
+          </div>
+          <div>
+            <label>Target FASTA File</label>
+            <input type="file" id="batch-fasta" accept=".fa,.fasta,.fna,.txt" />
+          </div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="batch-demo" checked /> Use built-in synthetic demo FASTA</label>
+          <button type="submit" id="batch-btn" class="btn" style="margin-left:auto;">Rank Candidate gRNAs</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="results-area" class="hidden">
+      <div id="summary-bar" class="summary-bar"></div>
+
+      <div id="inspector" class="inspector">
+        Select a hit row below to inspect base-by-base alignment.
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="toggle-risk">Filter: All Hits</button>
+            <button type="button" class="btn-secondary" id="sort-sev">Sort: Severity</button>
+            <button type="button" class="btn-secondary" id="sort-pos">Sort: Position</button>
+            <button type="button" class="btn-secondary" id="sort-mm">Sort: Mismatches</button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-secondary" id="dl-json">Download JSON</button>
+            <button type="button" class="btn-secondary" id="dl-csv">Download CSV</button>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Genomic Pos</th>
+              <th>Severity</th>
+              <th>Mismatches</th>
+              <th>Seed MM</th>
+              <th>PAM</th>
+              <th>PAM Offset</th>
+              <th>Mismatch Indices (0-based)</th>
+            </tr>
+          </thead>
+          <tbody id="hits-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="batch-results" class="card hidden"></div>
+  </div>
+
+  <script>
+    const ALT_BASE = { A: "T", T: "A", C: "G", G: "C" };
+    let lastReport = null;
+    let highRiskOnly = false;
+    let sortMode = "severity";
+    let selectedHitIndex = 0;
+
+    function showError(msg) {
+      const box = document.getElementById("error-box");
+      if (!msg) { box.style.display = "none"; return; }
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    fetch("/api/health").then(r => r.json()).then(d => {
+      const el = document.getElementById("hw-status");
+      el.textContent = d.cuda_available ? "CUDA GPU Ready · SLA <180s" : "CPU Mode · SLA <180s";
+      el.classList.add("ok");
+    }).catch(() => {});
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const isSingle = btn.dataset.tab === "single";
+        document.getElementById("panel-single").classList.toggle("hidden", !isSingle);
+        document.getElementById("panel-batch").classList.toggle("hidden", isSingle);
+        document.getElementById("results-area").classList.add("hidden");
+        document.getElementById("batch-results").classList.add("hidden");
+        showError("");
+      });
+    });
+
+    function getVisibleHits() {
+      if (!lastReport) return [];
+      let rows = [...(lastReport.hits || [])];
+      if (highRiskOnly) {
+        rows = rows.filter(h => (h.severity_score || 0) >= 0.75 || (h.seed_mismatches || 0) >= 1);
+      }
+      if (sortMode === "severity") rows.sort((a, b) => (b.severity_score || 0) - (a.severity_score || 0));
+      if (sortMode === "position") rows.sort((a, b) => (a.position || 0) - (b.position || 0));
+      if (sortMode === "mismatches") rows.sort((a, b) => (a.mismatches || 0) - (b.mismatches || 0));
+      return rows;
+    }
+
+    function renderInspector(hit) {
+      const box = document.getElementById("inspector");
+      if (!hit || !lastReport) {
+        box.textContent = "No hits match the active filter.";
+        return;
+      }
+      const grna = (lastReport.grna || "").toUpperCase();
+      const targetSeq = (hit.target_seq || hit.sequence || "").toUpperCase();
+      const mmSet = new Set(hit.mismatch_positions || []);
+      const len = Math.max(grna.length, targetSeq.length);
+
+      let gCells = "", pCells = "", tCells = "";
+      for (let i = 0; i < len; i++) {
+        const g = grna[i] || "?";
+        let t = i < targetSeq.length ? targetSeq[i] : (mmSet.has(i) ? (ALT_BASE[g] || "X") : g);
+        const isMut = mmSet.has(i) || (g !== t && g !== "?" && t !== "?");
+        gCells += `<span class="cell grna">${g}</span>`;
+        pCells += isMut ? `<span class="cell tri">▲</span>` : `<span class="cell pipe">|</span>`;
+        tCells += isMut ? `<span class="cell mut">${t}</span>` : `<span class="cell match">${t}</span>`;
+      }
+
+      box.innerHTML = `
+        <div class="inspector-meta">
+          <strong>Locus:</strong> ${Number(hit.position).toLocaleString()} &nbsp;|&nbsp;
+          <strong>Severity:</strong> ${Number(hit.severity_score || 0).toFixed(4)} &nbsp;|&nbsp;
+          <strong>PAM:</strong> <span style="color:var(--cyan)">${hit.pam_motif || "N/A"}</span> &nbsp;|&nbsp;
+          <strong>Mismatches:</strong> <span class="risk-high">${hit.mismatches ?? mmSet.size}</span>
+          <span class="seed-tag">(Seed region: 3' indices 12–${Math.max(12, len - 1)})</span>
+        </div>
+        <div class="align-row"><span class="align-label">gRNA   :</span>${gCells}</div>
+        <div class="align-row"><span class="align-label">Pair   :</span>${pCells}</div>
+        <div class="align-row"><span class="align-label">Target :</span>${tCells}</div>
+      `;
+    }
+
+    function renderTable() {
+      const rows = getVisibleHits();
+      const tbody = document.getElementById("hits-tbody");
+      tbody.innerHTML = "";
+      if (selectedHitIndex >= rows.length) selectedHitIndex = 0;
+
+      rows.forEach((h, idx) => {
+        const high = (h.severity_score || 0) >= 0.75 || (h.seed_mismatches || 0) >= 1;
+        const tr = document.createElement("tr");
+        if (idx === selectedHitIndex) tr.classList.add("selected");
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td style="color:${high ? "var(--accent)" : "inherit"};font-weight:${high ? 700 : 400}">${Number(h.position).toLocaleString()}</td>
+          <td class="${high ? "risk-high" : "risk-low"}">${Number(h.severity_score || 0).toFixed(4)}</td>
+          <td class="${(h.mismatches || 0) > 0 ? "risk-high" : ""}">${h.mismatches ?? 0}</td>
+          <td>${h.seed_mismatches ?? 0}</td>
+          <td>${h.pam_motif || "N/A"}</td>
+          <td>${h.pam_offset_bp ?? "-"}</td>
+          <td class="risk-high">${(h.mismatch_positions || []).join(", ") || "none"}</td>
+        `;
+        tr.addEventListener("click", () => {
+          selectedHitIndex = idx;
+          renderTable();
+        });
+        tbody.appendChild(tr);
+      });
+
+      renderInspector(rows[selectedHitIndex]);
+    }
+
+    document.getElementById("single-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showError("");
+      const btn = document.getElementById("scan-btn");
+      btn.disabled = true;
+      btn.textContent = "Scanning...";
+
+      try {
+        const fd = new FormData();
+        fd.append("grna", document.getElementById("grna").value);
+        fd.append("max_mismatches", document.getElementById("max-mm").value);
+        fd.append("backend", document.getElementById("backend").value);
+        fd.append("use_demo", document.getElementById("use-demo").checked);
+        fd.append("parity_check", document.getElementById("parity-check").checked);
+        const file = document.getElementById("fasta-file").files[0];
+        if (file) fd.append("fasta_file", file);
+
+        const res = await fetch("/api/scan", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Scan failed");
+
+        lastReport = data;
+        selectedHitIndex = 0;
+        const bases = data.bases_per_gpu
+          ? Object.entries(data.bases_per_gpu).map(([k, v]) => `${k}=${Number(v).toLocaleString()}`).join(", ")
+          : "N/A";
+        const parityStr = data.parity_match !== undefined
+          ? ` | Parity: ${data.parity_match ? "MATCH" : "MISMATCH"}`
+          : "";
+
+        document.getElementById("summary-bar").innerHTML = `
+          FASTA: <strong>${data.fasta_file}</strong> (${data.contig_id}) | Seq: ${Number(data.seq_len).toLocaleString()} bp | Backend: <strong>${data.backend.toUpperCase()}</strong> | Chunks: ${data.chunks_processed}<br/>
+          Elapsed: ${Number(data.elapsed_sec).toFixed(2)}s [${data.within_3m_sla ? "PASS (<3m)" : "OVER 3m SLA"}] | Throughput: ${Math.round(data.throughput_bp_per_sec).toLocaleString()} bp/s | Off-Target Hits: <strong>${(data.hits || []).length}</strong> | Bases/GPU: ${bases}${parityStr}
+        `;
+        document.getElementById("results-area").classList.remove("hidden");
+        renderTable();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Off-Target Scan";
+      }
+    });
+
+    document.getElementById("toggle-risk").addEventListener("click", (e) => {
+      highRiskOnly = !highRiskOnly;
+      e.target.textContent = highRiskOnly ? "Filter: High-Risk Only" : "Filter: All Hits";
+      selectedHitIndex = 0;
+      renderTable();
+    });
+    document.getElementById("sort-sev").addEventListener("click", () => { sortMode = "severity"; renderTable(); });
+    document.getElementById("sort-pos").addEventListener("click", () => { sortMode = "position"; renderTable(); });
+    document.getElementById("sort-mm").addEventListener("click", () => { sortMode = "mismatches"; renderTable(); });
+
+    document.getElementById("dl-json").addEventListener("click", () => {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "geneweaver_scan_report.json";
+      a.click();
+    });
+
+    document.getElementById("dl-csv").addEventListener("click", async () => {
+      if (!lastReport) return;
+      const res = await fetch("/api/export-csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hits: getVisibleHits() }),
+      });
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "geneweaver_hits.csv";
+      a.click();
+    });
+
+    document.getElementById("batch-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showError("");
+      const btn = document.getElementById("batch-btn");
+      btn.disabled = true;
+      btn.textContent = "Ranking...";
+      try {
+        const fd = new FormData();
+        fd.append("grnas_text", document.getElementById("batch-grnas").value);
+        fd.append("max_mismatches", document.getElementById("batch-mm").value);
+        fd.append("use_demo", document.getElementById("batch-demo").checked);
+        const file = document.getElementById("batch-fasta").files[0];
+        if (file) fd.append("fasta_file", file);
+
+        const res = await fetch("/api/batch-grna", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Batch scan failed");
+
+        const out = document.getElementById("batch-results");
+        out.classList.remove("hidden");
+        out.innerHTML = `
+          <div style="margin-bottom:12px;">
+            Recommended Safest gRNA: <strong style="color:var(--green);font-family:var(--mono);">${data.recommended_grna}</strong>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Rank</th><th>gRNA Sequence</th><th>Off-Target Hits</th><th>Max Severity</th><th>Elapsed (s)</th><th>SLA</th></tr>
+            </thead>
+            <tbody>
+              ${data.guides.map((g, i) => `
+                <tr>
+                  <td>${i + 1}</td>
+                  <td>${g.grna}</td>
+                  <td>${g.hit_count}</td>
+                  <td>${Number(g.max_severity_score).toFixed(4)}</td>
+                  <td>${Number(g.elapsed_sec).toFixed(3)}</td>
+                  <td style="color:${g.within_3m_sla ? "var(--green)" : "var(--red)"}">${g.within_3m_sla ? "PASS" : "FAIL"}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Rank Candidate gRNAs";
+      }
+    });
+  </script>
+</body>
+</html>

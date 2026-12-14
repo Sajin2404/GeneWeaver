@@ -266,6 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         report["timestamp_utc"] = started_at
         report["backend"] = active_backend
         report["within_3m_sla"] = within_sla
+        report.setdefault("grna", grna)
 
         out_path = Path(args.out_json)
         out_path.parent.mkdir(parents=True, exist_ok=True)

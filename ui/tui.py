@@ -7,7 +7,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Footer, Header, Static
 
-_COMPLEMENT = {"A": "T", "T": "A", "C": "G", "G": "C"}
+_ALT_BASE = {"A": "T", "T": "A", "C": "G", "G": "C"}
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -108,7 +108,11 @@ class GeneWeaverTUI(App):
             if isinstance(p, (int, float)) and _safe_int(p, -1) >= 0
         }
         target_seq = str(hit.get("target_seq") or hit.get("sequence") or "").upper()
-        grna = self._grna or str(hit.get("grna") or "").upper()
+        grna = (
+            self._grna
+            or str(hit.get("grna") or "").upper()
+            or str(self.scan_report.get("grna") or "").upper()
+        )
 
         length = max(len(grna), len(target_seq), (max(mm_set) + 1) if mm_set else 0)
         pos = _safe_int(hit.get("position"), 0)
@@ -131,13 +135,15 @@ class GeneWeaverTUI(App):
             g_base = grna[idx] if idx < len(grna) else "?"
             if idx < len(target_seq):
                 t_base = target_seq[idx]
-            elif idx in mm_set:
-                t_base = _COMPLEMENT.get(g_base, "X")
-            else:
+            elif idx in mm_set and g_base in _ALT_BASE:
+                t_base = _ALT_BASE[g_base]
+            elif g_base in _ALT_BASE:
                 t_base = g_base
+            else:
+                t_base = "?"
 
             is_mutated = (idx in mm_set) or (
-                g_base in "ACGT" and t_base in "ACGT" and g_base != t_base
+                g_base in _ALT_BASE and t_base in _ALT_BASE and g_base != t_base
             )
 
             grna_cells.append(f"[cyan]{escape(g_base)}[/cyan]")
