@@ -9,13 +9,21 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import numpy as np
+from fastapi.responses import Response
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, StreamingResponse
 
 from alignment.cpu_baseline import CPUBaselineAlignment
-from alignment.fasta_scan import SLA_SECONDS, run_fasta_off_target_scan
+from alignment.fasta_scan import SLA_SECONDS
 from alignment.gpu_aligner import is_cuda_available, run_gpu_alignment
-from run_app import _normalize_hits, _run_cpu_hits, encode_dna, validate_grna
+from app_core.gpu_bridge import forward_multipart, get_colab_url, probe_colab, set_colab_url
+from app_core.workflows import (
+    build_demo_fasta_bytes,
+    parse_grna_batch,
+    run_batch_grna_workflow,
+    run_single_grna_workflow,
+)
+from run_app import _run_cpu_hits, validate_grna
 
 app = FastAPI(title="GeneWeaver Web Platform", version="1.0.0")
 WEB_INDEX = Path(__file__).parent / "ui" / "web" / "index.html"
@@ -44,19 +52,6 @@ def _get_runner(backend: str, max_mismatches: int):
     return "cpu", _cpu_runner
 
 
-def _build_demo_fasta_bytes(grna: str) -> bytes:
-    hit1 = grna[:5] + ("T" if grna[5] != "T" else "A") + grna[6:]
-    hit2 = (
-        grna[:2]
-        + ("T" if grna[2] != "T" else "G")
-        + grna[3:14]
-        + ("C" if grna[14] != "C" else "A")
-        + grna[15:]
-    )
-    seq = ("A" * 100) + hit1 + ("C" * 380) + hit2 + ("G" * 500)
-    return f">chr_demo_hits\n{seq}\n".encode("utf-8")
-
-
 @app.get("/", response_class=HTMLResponse)
 def serve_ui() -> str:
     if not WEB_INDEX.is_file():
@@ -64,13 +59,62 @@ def serve_ui() -> str:
     return WEB_INDEX.read_text(encoding="utf-8")
 
 
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(content='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0f1624"/><path d="M10 6c0 6 12 6 12 12s-12 6-12 12" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/><path d="M22 6c0 6-12 6-12 12s12 6 12 12" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/></svg>', media_type="image/svg+xml")
+
+
+@app.get("/api/diagnostics")
+def api_diagnostics():
+    checks = []
+    def add_check(name: str, ok: bool, detail: str):
+        checks.append({"name": name, "ok": ok, "detail": detail})
+
+    try:
+        from app_core import workflows, gpu_bridge
+        add_check("workflows_module", True, f"SLA={getattr(workflows, 'SLA_SECONDS', 'n/a')}s")
+        colab = gpu_bridge.get_colab_status() if hasattr(gpu_bridge, "get_colab_status") else {}
+        add_check("gpu_bridge", True, f"connected={bool(colab.get('connected'))}")
+    except Exception as exc:
+        add_check("app_core_imports", False, str(exc))
+
+    try:
+        import torch
+        cuda_ok = bool(torch.cuda.is_available())
+        detail = torch.cuda.get_device_name(0) if cuda_ok else "No local CUDA GPU (Colab bridge supported)"
+        add_check("local_cuda", cuda_ok, detail)
+    except Exception as exc:
+        add_check("local_cuda", False, f"torch check: {exc}")
+
+    return {"ok": all(c["ok"] for c in checks if c["name"] != "local_cuda"), "checks": checks}
+
 @app.get("/api/health")
 def health() -> Dict[str, Any]:
+    colab = probe_colab() if get_colab_url() else {"connected": False, "url": "", "cuda_available": False}
     return {
         "status": "ok",
-        "cuda_available": is_cuda_available(),
+        "cuda_available": is_cuda_available() or bool(colab.get("cuda_available")),
+        "local_cuda_available": is_cuda_available(),
+        "colab": colab,
         "sla_target_sec": SLA_SECONDS,
     }
+
+
+@app.get("/api/colab/status")
+def colab_status() -> Dict[str, Any]:
+    return probe_colab()
+
+
+@app.post("/api/colab/connect")
+def colab_connect(colab_url: str = Form("")) -> Dict[str, Any]:
+    cleaned = set_colab_url(colab_url)
+    if not cleaned:
+        return {"connected": False, "url": "", "cuda_available": False, "reason": "Cleared Colab GPU URL"}
+    status = probe_colab(cleaned)
+    if not status["connected"]:
+        raise HTTPException(status_code=502, detail=f"Could not reach Colab endpoint: {status['reason']}")
+    return status
 
 
 @app.post("/api/scan")
@@ -91,8 +135,9 @@ async def scan_off_target(
         raise HTTPException(status_code=422, detail="max_mismatches must be between 0 and 8.")
 
     if use_demo:
-        raw_bytes = _build_demo_fasta_bytes(clean_grna)
+        raw_bytes = build_demo_fasta_bytes(clean_grna)
         display_name = "synthetic_demo_hits.fasta"
+        file_tuple = None
     else:
         if fasta_file is None or not fasta_file.filename:
             raise HTTPException(status_code=422, detail="Upload a FASTA file or enable Demo Genome.")
@@ -100,41 +145,34 @@ async def scan_off_target(
         if not raw_bytes.strip():
             raise HTTPException(status_code=422, detail="Uploaded FASTA file is empty.")
         display_name = fasta_file.filename
+        file_tuple = (display_name, raw_bytes, "application/octet-stream")
+
+    if backend in ("auto", "gpu") and get_colab_url():
+        remote_res = forward_multipart(
+            "/api/scan",
+            {
+                "grna": clean_grna,
+                "max_mismatches": str(max_mismatches),
+                "backend": "gpu",
+                "use_demo": "true" if use_demo else "false",
+                "parity_check": "true" if parity_check else "false",
+            },
+            file_tuple,
+        )
+        if remote_res is not None:
+            remote_res["backend"] = "colab-gpu"
+            return remote_res
 
     active_backend, runner = _get_runner(backend, max_mismatches)
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".fasta") as tmp:
-        tmp.write(raw_bytes)
-        tmp_path = Path(tmp.name)
-
-    try:
-        report = run_fasta_off_target_scan(
-            fasta_path=tmp_path,
-            grna=clean_grna,
-            gpu_kernel_runner=runner,
-            max_mismatches=max_mismatches,
-        )
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-    within_sla = bool(report.get("within_3m_sla", report.get("elapsed_sec", 0.0) < SLA_SECONDS))
-    report["run_id"] = str(uuid.uuid4())
-    report["timestamp_utc"] = datetime.now(timezone.utc).isoformat()
-    report["fasta_file"] = display_name
-    report["backend"] = active_backend
-    report["within_3m_sla"] = within_sla
-    report["grna"] = clean_grna
-
-    if parity_check:
-        rng = np.random.default_rng(42)
-        sample_seq = rng.integers(0, 5, size=200_000, dtype=np.uint8)
-        sample_grna = encode_dna(clean_grna[:20]) if len(clean_grna) >= 20 else rng.integers(0, 4, size=20, dtype=np.uint8)
-        cpu_aligner = CPUBaselineAlignment(max_mismatches=max_mismatches)
-        cpu_hits = _normalize_hits(_run_cpu_hits(cpu_aligner, sample_seq, sample_grna, max_mismatches))
-        active_hits = _normalize_hits(runner(sample_seq, sample_grna, max_mismatches))
-        report["parity_match"] = set(cpu_hits) == set(active_hits)
-
-    return report
+    return run_single_grna_workflow(
+        grna=clean_grna,
+        fasta_bytes=raw_bytes,
+        display_name=display_name,
+        backend_name=active_backend,
+        runner=runner,
+        max_mismatches=max_mismatches,
+        parity_check=parity_check,
+    )
 
 
 @app.post("/api/batch-grna")
@@ -145,61 +183,46 @@ async def batch_grna(
     use_demo: bool = Form(False),
     fasta_file: UploadFile | None = File(None),
 ) -> Dict[str, Any]:
-    guides: List[str] = []
-    for line in grnas_text.replace(",", "\n").splitlines():
-        s = line.strip()
-        if s and not s.startswith("#"):
-            try:
-                guides.append(validate_grna(s))
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    if not guides:
-        raise HTTPException(status_code=422, detail="Provide at least one valid gRNA.")
+    try:
+        guides = parse_grna_batch(grnas_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if use_demo:
-        raw_bytes = _build_demo_fasta_bytes(guides[0])
+        raw_bytes = build_demo_fasta_bytes(guides[0])
         display_name = "synthetic_demo_hits.fasta"
+        file_tuple = None
     else:
         if fasta_file is None or not fasta_file.filename:
             raise HTTPException(status_code=422, detail="Upload a FASTA file or enable Demo Genome.")
         raw_bytes = await fasta_file.read()
         display_name = fasta_file.filename
+        file_tuple = (display_name, raw_bytes, "application/octet-stream")
+
+    if backend in ("auto", "gpu") and get_colab_url():
+        remote_res = forward_multipart(
+            "/api/batch-grna",
+            {
+                "grnas_text": grnas_text,
+                "max_mismatches": str(max_mismatches),
+                "backend": "gpu",
+                "use_demo": "true" if use_demo else "false",
+            },
+            file_tuple,
+        )
+        if remote_res is not None:
+            remote_res["backend"] = "colab-gpu"
+            return remote_res
 
     active_backend, runner = _get_runner(backend, max_mismatches)
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".fasta") as tmp:
-        tmp.write(raw_bytes)
-        tmp_path = Path(tmp.name)
-
-    try:
-        rows = []
-        for g in guides:
-            rep = run_fasta_off_target_scan(
-                fasta_path=tmp_path,
-                grna=g,
-                gpu_kernel_runner=runner,
-                max_mismatches=max_mismatches,
-            )
-            hits = rep.get("hits", [])
-            rows.append({
-                "grna": g,
-                "hit_count": len(hits),
-                "max_severity_score": max((h.get("severity_score", 0.0) for h in hits), default=0.0),
-                "elapsed_sec": rep.get("elapsed_sec"),
-                "throughput_bp_per_sec": rep.get("throughput_bp_per_sec"),
-                "within_3m_sla": bool(rep.get("within_3m_sla", rep.get("elapsed_sec", 0.0) < SLA_SECONDS)),
-            })
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-    ranked = sorted(rows, key=lambda r: (r["hit_count"], r["max_severity_score"]))
-    return {
-        "fasta_file": display_name,
-        "backend": active_backend,
-        "recommended_grna": ranked[0]["grna"],
-        "guides": ranked,
-    }
+    return run_batch_grna_workflow(
+        grnas_text=grnas_text,
+        fasta_bytes=raw_bytes,
+        display_name=display_name,
+        backend_name=active_backend,
+        runner=runner,
+        max_mismatches=max_mismatches,
+    )
 
 
 @app.post("/api/export-csv")

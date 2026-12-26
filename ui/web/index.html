@@ -1,211 +1,693 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
   <title>GeneWeaver — CRISPR Off-Target Alignment Workbench</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #121826;
-      --panel-2: #0f1420;
-      --border: #253047;
+      --bg: #070b12;
+      --panel: #0f1624;
+      --panel-2: #141e30;
+      --panel-elev: #19253b;
+      --border: #24324d;
+      --border-strong: #33476b;
       --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
       --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.14);
       --green: #22c55e;
-      --red: #ef4444;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --red: #f87171;
       --red-bg: rgba(239, 68, 68, 0.22);
-      --text: #e5e7eb;
+      --text: #e6edf7;
       --muted: #94a3b8;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 12px;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 420px at 12% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(760px 380px at 92% -5%, rgba(245, 158, 11, 0.10), transparent 55%),
+        var(--bg);
       color: var(--text);
+      min-height: 100vh;
     }
     header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 14px 24px;
-      background: var(--panel);
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 28px;
+      background: rgba(15, 22, 36, 0.88);
+      backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(245,158,11,0.24));
+      border: 1px solid var(--border-strong);
+      font-size: 1.15rem;
     }
     header h1 {
       margin: 0;
-      font-size: 1.15rem;
-      letter-spacing: 0.4px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .header-controls {
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
     .badge {
       font-family: var(--mono);
-      font-size: 0.78rem;
-      padding: 4px 10px;
+      font-size: 0.76rem;
+      padding: 6px 12px;
       border-radius: 999px;
-      background: #1e293b;
-      border: 1px solid var(--border);
+      background: var(--panel-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      white-space: nowrap;
     }
-    .badge.ok { color: var(--green); border-color: rgba(34,197,94,0.4); }
-    .container { max-width: 1320px; margin: 0 auto; padding: 20px 24px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .tab {
+    .badge.ok {
+      color: var(--green);
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.38);
+    }
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 28px 44px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
       background: var(--panel);
-      color: var(--muted);
       border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .tab {
+      background: transparent;
+      color: var(--muted);
+      border: none;
       padding: 8px 16px;
-      border-radius: 6px;
+      border-radius: 7px;
       cursor: pointer;
       font-weight: 600;
+      font-size: 0.9rem;
+      transition: all 0.15s ease;
     }
+    .tab:hover { color: var(--text); }
     .tab.active {
-      color: #0b0f17;
+      color: #090d14;
       background: var(--accent);
-      border-color: var(--accent);
+    }
+    .source-pill {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--cyan);
     }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 16px 20px;
-      margin-bottom: 16px;
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 16px;
       align-items: end;
     }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.25px;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
     input[type="text"], input[type="number"], select, textarea {
       width: 100%;
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 9px 11px;
-      font-family: var(--mono);
-      font-size: 0.9rem;
-    }
-    input[type="file"] { font-size: 0.85rem; color: var(--muted); }
-    .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 0.88rem; }
-    .checks label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); margin: 0; cursor: pointer; }
-    .btn {
-      background: var(--accent);
-      color: #0b0f17;
-      border: none;
-      border-radius: 6px;
-      padding: 10px 18px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn:disabled { opacity: 0.55; cursor: wait; }
-    .btn-secondary {
-      background: #1e293b;
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 7px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.84rem;
-    }
-    .summary-bar {
-      border: 1px solid var(--accent);
-      background: var(--panel-2);
       border-radius: 8px;
-      padding: 12px 16px;
+      padding: 10px 12px;
       font-family: var(--mono);
       font-size: 0.88rem;
-      line-height: 1.6;
-      margin-bottom: 16px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .inspector {
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+    input[type="file"] {
+      width: 100%;
+      font-size: 0.82rem;
+      color: var(--muted);
       background: var(--panel-2);
-      border: 1px solid var(--border);
+      border: 1px dashed var(--border-strong);
       border-radius: 8px;
-      padding: 14px 18px;
-      font-family: var(--mono);
-      margin-bottom: 16px;
-      overflow-x: auto;
+      padding: 8px 10px;
     }
-    .inspector-meta { margin-bottom: 10px; font-size: 0.9rem; }
-    .align-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
-    .align-label { width: 78px; color: var(--muted); font-size: 0.85rem; flex-shrink: 0; }
+    .checks {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      margin: 0;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn {
+      background: var(--accent);
+      color: #090d14;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.06); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-secondary:hover {
+      background: var(--panel-elev);
+      border-color: var(--cyan);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .kpi-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .kpi-value {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .kpi-sub {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .inspector-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .inspector-meta {
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    .align-row { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
+    .align-label { width: 78px; color: var(--muted); font-size: 0.82rem; flex-shrink: 0; }
     .cell {
-      width: 24px;
-      height: 24px;
+      width: 25px;
+      height: 25px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: 4px;
+      border-radius: 5px;
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
     }
-    .cell.grna { color: var(--cyan); }
+    .cell.grna { color: var(--cyan); background: var(--cyan-soft); }
     .cell.match { color: var(--green); }
     .cell.pipe { color: #64748b; font-weight: 400; }
-    .cell.mut { color: var(--red); background: var(--red-bg); border: 1px solid rgba(239,68,68,0.45); }
-    .cell.tri { color: var(--red); }
-    .seed-tag {
-      margin-left: 10px;
-      font-size: 0.75rem;
-      color: var(--muted);
+    .cell.mut {
+      color: #fecaca;
+      background: var(--red-bg);
+      border: 1px solid rgba(248, 113, 113, 0.55);
     }
+    .cell.mut.seed {
+      box-shadow: 0 0 0 1.5px var(--accent);
+    }
+    .cell.tri { color: var(--red); }
     .toolbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
+    .table-wrap { overflow-x: auto; }
     table {
       width: 100%;
       border-collapse: collapse;
       font-family: var(--mono);
-      font-size: 0.88rem;
+      font-size: 0.85rem;
     }
     th, td {
-      padding: 9px 12px;
+      padding: 10px 12px;
       text-align: left;
       border-bottom: 1px solid var(--border);
     }
-    th { background: #182032; color: var(--cyan); cursor: pointer; user-select: none; }
-    tbody tr { cursor: pointer; }
+    th {
+      background: var(--panel-2);
+      color: var(--cyan);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      user-select: none;
+    }
+    tbody tr { cursor: pointer; transition: background 0.12s ease; }
     tbody tr:hover { background: rgba(56, 189, 248, 0.08); }
-    tbody tr.selected { background: rgba(245, 158, 11, 0.16); }
+    tbody tr.selected { background: var(--accent-soft); }
     .risk-high { color: var(--red); font-weight: 700; }
     .risk-low { color: var(--green); }
     .error-box {
       background: rgba(239, 68, 68, 0.14);
       border: 1px solid var(--red);
-      color: #fca5a5;
-      padding: 10px 14px;
-      border-radius: 6px;
-      margin-bottom: 14px;
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
       display: none;
+      font-size: 0.9rem;
     }
     .hidden { display: none; }
+  
+    .nav-links {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .nav-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      transition: all 0.15s ease;
+    }
+    .nav-link:hover { color: var(--text); }
+    .nav-link.active {
+      background: var(--panel-elev);
+      color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .page-section.hidden { display: none; }
+
+  
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 44px 36px;
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background:
+        radial-gradient(600px 260px at 85% 20%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(500px 240px at 10% 80%, rgba(245, 158, 11, 0.14), transparent 60%),
+        var(--panel);
+      margin-bottom: 20px;
+    }
+    .hero-eyebrow {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 5px 11px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .hero h2 {
+      margin: 0 0 12px;
+      font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+      line-height: 1.15;
+      letter-spacing: -0.4px;
+    }
+    .hero p {
+      margin: 0 0 24px;
+      max-width: 680px;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.6;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .feature-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .feature-card h3 {
+      margin: 0 0 6px;
+      font-size: 0.96rem;
+      color: var(--text);
+    }
+    .feature-card p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .site-footer {
+      border-top: 1px solid var(--border);
+      margin-top: 28px;
+      padding-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+  
+    .about-hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .about-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .about-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .about-box h3 {
+      margin: 0 0 8px;
+      font-size: 0.94rem;
+      color: var(--cyan);
+    }
+    .about-box p, .about-box li {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .about-box ul {
+      margin: 6px 0 0 18px;
+      padding: 0;
+    }
+    .step-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin: 14px 0 18px;
+    }
+    .step-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .step-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+    .step-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+  
+    .sample-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 12px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--cyan);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .datasets-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+  
+    body.workbench-mode .app-shell,
+    body.workbench-mode .container,
+    body.workbench-mode main {
+      max-width: 100% !important;
+      width: 100% !important;
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+    #page-workbench:not(.hidden) {
+      width: 100%;
+      min-height: calc(100vh - 84px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    #page-workbench:not(.hidden) .card,
+    #page-workbench:not(.hidden) .grid,
+    #page-workbench:not(.hidden) .kpi-grid,
+    #page-workbench:not(.hidden) .table-wrap {
+      width: 100%;
+      max-width: 100%;
+    }
+
   </style>
 </head>
 <body>
   <header>
-    <h1>GeneWeaver <span style="color:var(--muted);font-weight:400;">CRISPR Off-Target Workbench</span></h1>
-    <div id="hw-status" class="badge">Checking hardware...</div>
+    <div class="brand">
+      <div class="brand-mark">🧬</div>
+      <div>
+        <h1>GeneWeaver</h1>
+        <div class="brand-sub">CRISPR Off-Target Alignment Workbench</div>
+      </div>
+    </div>
+    
+      <nav class="nav-links" aria-label="Primary">
+                <a href="#/home" class="nav-link active" data-page="home">Home</a>
+        <a href="#/workbench" class="nav-link" data-page="workbench">Workbench</a>
+        <a href="#/about" class="nav-link" data-page="about">About</a>
+        <a href="#/datasets" class="nav-link" data-page="datasets">Datasets</a>
+        <a href="#/diagnostics" class="nav-link" data-page="diagnostics">Diagnostics</a>
+      </nav>
+
+    <div class="header-controls">
+      <input
+        type="text"
+        id="colab-url-input"
+        placeholder="https://xxxx.trycloudflare.com (optional Colab GPU)"
+        style="width:285px;padding:7px 11px;font-size:0.82rem;"
+      />
+      <button type="button" id="colab-connect-btn" class="btn-secondary">Connect</button>
+      <div id="hw-status" class="badge">Checking hardware...</div>
+    </div>
   </header>
 
   <div class="container">
-    <div class="tabs">
-      <button class="tab active" data-tab="single">Single gRNA Scan</button>
-      <button class="tab" data-tab="batch">Batch gRNA Ranker</button>
+        <!-- HOME / FRONT PAGE -->
+    <section id="page-home" class="page-section">
+      <div class="hero">
+        <span class="hero-eyebrow">CRISPR Off-Target Analysis · FastAPI + Hybrid GPU Bridge</span>
+        <h2>Fast, verifiable CRISPR off-target scanning in your browser.</h2>
+        <p>
+          GeneWeaver scans target FASTA sequences for guide RNA mismatches, highlights 3' seed-region
+          risks, ranks batch candidates by severity, and seamlessly offloads heavy alignment workloads
+          to a live Google Colab GPU runtime when connected.
+        </p>
+        <div class="hero-actions">
+          <a href="#/workbench" class="btn" style="text-decoration:none;">Launch Workbench</a>
+          <a href="#/diagnostics" class="btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">System Diagnostics</a>
+          </div>
+      </div>
+
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3>Single &amp; Batch gRNA Scanning</h3>
+          <p>Evaluate one guide with a base-by-base alignment inspector or rank multiple candidates by hit count and severity score.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Hybrid CPU / Colab GPU</h3>
+          <p>Run locally on CPU anytime or paste a live <code>trycloudflare.com</code> Colab tunnel URL to accelerate scans without restarting.</p>
+        </div>
+        <div class="feature-card">
+          <h3>180s SLA &amp; Parity Checks</h3>
+          <p>Track throughput and SLA compliance on every run, with optional 200,000 bp CPU/GPU parity verification.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Exportable Reports</h3>
+          <p>Filter high-risk seed hits, sort by locus or mismatch count, and export results cleanly as JSON or CSV.</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Mismatch Budget</div>
+          <div class="kpi-value">0 – 8 bp</div>
+          <div class="kpi-sub">0-based mismatch index tracking</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Seed Region</div>
+          <div class="kpi-value">3' idx 12–19</div>
+          <div class="kpi-sub">Weighted in severity scoring</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Target SLA</div>
+          <div class="kpi-value">&lt; 180s</div>
+          <div class="kpi-sub">Automatic PASS / OVER SLA status</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Diagnostics</div>
+          <div class="kpi-value">Click-Only</div>
+          <div class="kpi-sub">Health, CUDA, and error log</div>
+        </div>
+      </div>
+
+      <footer class="site-footer">
+        <span>GeneWeaver · CRISPR Off-Target Alignment Workbench</span>
+        <span>Routes: #/home · #/workbench · #/about · #/datasets · #/diagnostics</span>
+      </footer>
+    </section>
+
+    <section id="page-workbench" class="page-section">
+    <div class="top-bar">
+      <div class="tabs">
+        <button class="tab active" data-tab="single">Single gRNA Scan</button>
+        <button class="tab" data-tab="batch">Batch gRNA Ranker</button>
+      </div>
+      <div id="source-indicator" class="source-pill">Source: Synthetic Demo FASTA</div>
     </div>
 
     <div id="error-box" class="error-box"></div>
 
+    <!-- SINGLE SCAN PANEL -->
     <div id="panel-single" class="card">
       <form id="single-form">
         <div class="grid">
@@ -238,6 +720,7 @@
       </form>
     </div>
 
+    <!-- BATCH SCAN PANEL -->
     <div id="panel-batch" class="card hidden">
       <form id="batch-form">
         <div class="grid">
@@ -263,11 +746,22 @@ TGCATGCATGCATGCATGCA</textarea>
       </form>
     </div>
 
+    <!-- SINGLE RESULTS -->
     <div id="results-area" class="hidden">
-      <div id="summary-bar" class="summary-bar"></div>
+      <div id="summary-bar" class="kpi-grid"></div>
 
-      <div id="inspector" class="inspector">
-        Select a hit row below to inspect base-by-base alignment.
+      <div class="card">
+        <div class="inspector-head">
+          <strong style="font-size:0.95rem;">Base-by-Base Alignment Inspector</strong>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--green)"></i>Match</span>
+            <span><i class="dot" style="background:var(--red)"></i>Mismatch</span>
+            <span><i class="dot" style="background:var(--accent)"></i>3' Seed MM (12–19)</span>
+          </div>
+        </div>
+        <div id="inspector" style="font-family:var(--mono);overflow-x:auto;">
+          Select a hit row below to inspect base-by-base alignment.
+        </div>
       </div>
 
       <div class="card">
@@ -284,263 +778,471 @@ TGCATGCATGCATGCATGCA</textarea>
           </div>
         </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Rank</th>
-              <th>Genomic Pos</th>
-              <th>Severity</th>
-              <th>Mismatches</th>
-              <th>Seed MM</th>
-              <th>PAM</th>
-              <th>PAM Offset</th>
-              <th>Mismatch Indices (0-based)</th>
-            </tr>
-          </thead>
-          <tbody id="hits-tbody"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Genomic Pos</th>
+                <th>Severity</th>
+                <th>Mismatches</th>
+                <th>Seed MM</th>
+                <th>PAM</th>
+                <th>PAM Offset</th>
+                <th>Mismatch Indices (0-based)</th>
+              </tr>
+            </thead>
+            <tbody id="hits-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
+
+    <!-- BATCH RESULTS -->
+    
+    </section>
+    <!-- ABOUT PAGE -->
+    <section id="page-about" class="page-section hidden">
+      <div class="card">
+        <div class="about-hero">
+          <div>
+            <span class="hero-eyebrow" style="margin-bottom:10px;">About &amp; Technical Overview</span>
+            <h2 style="margin:0 0 8px;font-size:1.55rem;">GeneWeaver CRISPR Off-Target Workbench</h2>
+            <p style="margin:0;max-width:740px;color:var(--muted);line-height:1.65;font-size:0.94rem;">
+              GeneWeaver is a FastAPI-backed workbench for evaluating guide RNA (gRNA) off-target risk,
+              inspecting base-level mismatches, ranking candidate guides in batch, and verifying execution
+              SLAs across local CPU and remote Google Colab GPU runtimes.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="#/workbench" class="btn" style="text-decoration:none;">Open Workbench</a>
+            <a href="#/diagnostics" class="btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">Run Diagnostics</a>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Mismatch Window</div>
+            <div class="kpi-value">0 - 8 bp</div>
+            <div class="kpi-sub">0-based mismatch index reporting</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Seed Region</div>
+            <div class="kpi-value">3&apos; idx 12-19</div>
+            <div class="kpi-sub">Highlighted in inspector &amp; risk filter</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Execution SLA</div>
+            <div class="kpi-value">&lt; 180s</div>
+            <div class="kpi-sub">Chunked FASTA budget &amp; status</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Parity Check</div>
+            <div class="kpi-value">200k bp</div>
+            <div class="kpi-sub">Optional CPU vs. active runner check</div>
+          </div>
+        </div>
+
+        <strong style="font-size:0.95rem;">End-to-End Scanning Workflow</strong>
+        <div class="step-list">
+          <div class="step-card">
+            <div class="step-num">01 · INPUT</div>
+            <div class="step-title">FASTA &amp; Mode Selection</div>
+            <div class="step-desc">Loads either the built-in synthetic demo contig or an uploaded FASTA file (when demo override is unchecked).</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">02 · DISPATCH</div>
+            <div class="step-title">Local CPU or Colab GPU</div>
+            <div class="step-desc">Routes through <code>app_core/workflows.py</code> and <code>gpu_bridge.py</code>, falling back cleanly to CPU if no tunnel is connected.</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">03 · SCORING</div>
+            <div class="step-title">Severity &amp; Seed Ranking</div>
+            <div class="step-desc">Computes mismatch counts, PAM context, and severity scores to order hits or rank batch gRNA candidates.</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">04 · EXPORT</div>
+            <div class="step-title">Inspection &amp; Reports</div>
+            <div class="step-desc">Visualizes base-by-base alignments interactively and exports filtered hits as JSON or CSV.</div>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="about-box">
+            <h3>Core Modules &amp; Responsibilities</h3>
+            <ul>
+              <li><code>web_server.py</code> - FastAPI routes, static UI serving, favicon handler, exports, and <code>/api/diagnostics</code>.</li>
+              <li><code>app_core/workflows.py</code> - Single gRNA scan orchestration, batch ranking, and SLA evaluation.</li>
+              <li><code>app_core/gpu_bridge.py</code> - Optional Cloudflare tunnel connection state and remote GPU probing.</li>
+              <li><code>ui/web/index.html</code> - Multi-view SPA with hash routing, KPI tiles, alignment inspector, and error log.</li>
+            </ul>
+          </div>
+          <div class="about-box">
+            <h3>Operational Guardrails &amp; Caveats</h3>
+            <ul>
+              <li><strong>Demo override priority:</strong> Keeping the synthetic demo checkbox enabled bypasses uploaded FASTA files.</li>
+              <li><strong>Manual file re-selection:</strong> Editing a FASTA on disk requires re-selecting it in the file picker.</li>
+              <li><strong>Click-only diagnostics:</strong> Runtime and CUDA checks stay idle until explicitly triggered.</li>
+              <li><strong>Research / demo scope:</strong> Intended for engineering verification and alignment inspection, not clinical wet-lab dosing decisions.</li>
+            </ul>
+          </div>
+        </div>
+
+        <strong style="font-size:0.95rem;">Backend Endpoints &amp; Capabilities</strong>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Endpoint</th>
+                <th>Method</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>/api/health</td>
+                <td>GET</td>
+                <td>Reports backend readiness, CUDA availability, and Colab tunnel status.</td>
+              </tr>
+              <tr>
+                <td>/api/diagnostics</td>
+                <td>GET</td>
+                <td>Checks core workflow imports, SLA configuration, bridge state, and GPU visibility.</td>
+              </tr>
+              <tr>
+                <td>/api/colab/connect</td>
+                <td>POST</td>
+                <td>Registers or clears a remote <code>trycloudflare.com</code> GPU endpoint.</td>
+              </tr>
+              <tr>
+                <td>/api/scan</td>
+                <td>POST</td>
+                <td>Executes a single gRNA off-target scan with optional parity verification.</td>
+              </tr>
+              <tr>
+                <td>/api/batch-grna</td>
+                <td>POST</td>
+                <td>Scores multiple candidate gRNAs and highlights the lowest-risk guide.</td>
+              </tr>
+              <tr>
+                <td>/api/export-csv</td>
+                <td>POST</td>
+                <td>Generates a downloadable CSV from the active/filtered hit list.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- DATASETS PAGE -->
+    <section id="page-datasets" class="page-section hidden">
+      <div class="card">
+        <div class="about-hero">
+          <div>
+            <span class="hero-eyebrow" style="margin-bottom:10px;">Datasets &amp; Input Specifications</span>
+            <h2 style="margin:0 0 8px;font-size:1.55rem;">FASTA Inputs, Demo Mode &amp; Override Rules</h2>
+            <p style="margin:0;max-width:740px;color:var(--muted);line-height:1.65;font-size:0.94rem;">
+              Manage target contigs cleanly before running single or batch gRNA scans. Use the reference
+              rules below to avoid stale uploads, accidental demo overrides, or malformed FASTA headers.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="#/workbench" class="btn" style="text-decoration:none;">Go to Workbench</a>
+            <button type="button" class="btn-secondary" id="dl-sample-fasta">Download Sample FASTA</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Built-In Demo</div>
+            <div class="kpi-value">1,020 bp</div>
+            <div class="kpi-sub">Synthetic contig (2 reference hits)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Override Priority</div>
+            <div class="kpi-value" style="color:var(--accent);">Demo First</div>
+            <div class="kpi-sub">Uncheck demo to scan uploaded file</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Extensions</div>
+            <div class="kpi-value">.fa / .fasta</div>
+            <div class="kpi-sub">Also accepts .fna and .txt</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Guide Length</div>
+            <div class="kpi-value">20 bp</div>
+            <div class="kpi-sub">Paired with 0–8 mismatch cap</div>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="about-box">
+            <h3>Pre-Scan Checklist</h3>
+            <ul>
+              <li><strong>Disable demo override:</strong> Uncheck <em>Use built-in synthetic demo FASTA</em> on Single or Batch tabs before trusting file results.</li>
+              <li><strong>Re-select after editing:</strong> Browsers cache file handles; re-pick the file in <em>Choose File</em> after saving changes on disk.</li>
+              <li><strong>Verify contig metadata:</strong> Confirm <code>fasta_file</code> and <code>contig_id</code> in the KPI strip or JSON export after each run.</li>
+              <li><strong>Check source pill:</strong> Confirm the top-right source indicator reflects your intended input before clicking scan.</li>
+            </ul>
+          </div>
+          <div class="about-box">
+            <h3>Sample FASTA Snippet</h3>
+            <div id="sample-fasta-text" class="sample-box">&gt;chr_demo_locus_1 synthetic 120bp preview
+ACGTACGTACGTACGTACGTAGGNNNNNNNNNNACGTACGTACGTACGTACGTAGGTTTTTTTTTTACGTACGTACGTACGTACGTAGGCCCCCCCCCCACGTACGTACGTACGTACGTAGG</div>
+            <div class="datasets-actions">
+              <button type="button" class="btn-secondary" id="copy-sample-fasta">Copy FASTA Snippet</button>
+              <span id="sample-copy-status" class="brand-sub" style="align-self:center;"></span>
+            </div>
+          </div>
+        </div>
+
+        <strong style="font-size:0.95rem;">FASTA Formatting &amp; Validation Rules</strong>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Aspect</th>
+                <th>Expected Format</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Header Line</td>
+                <td>&gt;contig_id description</td>
+                <td>First non-empty line starting with <code>&gt;</code> identifies the target contig.</td>
+              </tr>
+              <tr>
+                <td>Sequence Bases</td>
+                <td>A, C, G, T, N</td>
+                <td>Line wraps (60–80 bp) are fine; strip whitespace and stray HTML/markdown.</td>
+              </tr>
+              <tr>
+                <td>Multi-Contig Files</td>
+                <td>Concatenated / first record</td>
+                <td>Verify <code>contig_id</code> and <code>seq_len</code> in the scan KPI cards after upload.</td>
+              </tr>
+              <tr>
+                <td>Large Contigs</td>
+                <td>Chunked scan + SLA</td>
+                <td>Pair with <code>auto</code> or connected Colab GPU bridge for faster turnaround.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- DIAGNOSTICS PAGE -->
+    <section id="page-diagnostics" class="page-section hidden">
+<button type="button" class="btn" id="btn-run-system-check">Run System Check</button>
+      </div>
+<!-- SYSTEM & ERROR DIAGNOSTICS -->
+    <div id="diagnostics-card" class="card">
+      <div class="inspector-head">
+        <div>
+          <strong style="font-size:0.95rem;">System &amp; Error Diagnostics</strong>
+          <div class="brand-sub">Runtime checks, Colab bridge status, and recent client/API errors</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-secondary" id="run-diag-btn">Run System Check</button>
+          <button type="button" class="btn-secondary" id="clear-errors-btn">Clear Error Log</button>
+        </div>
+      </div>
+      <div id="diag-checks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;font-family:var(--mono);font-size:0.82rem;;white-space:pre-line;">
+        <div class="kpi"><div class="kpi-label">Status</div><div class="kpi-value">Not run yet</div></div>
+      </div>
+      <div>
+        <div class="kpi-label" style="margin-bottom:6px;">Recent Error Log</div>
+        <div id="error-log" style="font-family:var(--mono);font-size:0.8rem;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;max-height:160px;overflow-y:auto;color:var(--muted);">
+          No errors recorded.
+        </div>
+      </div>
+    </div>
+    </section>
 
     <div id="batch-results" class="card hidden"></div>
   </div>
 
-  <script>
-    const ALT_BASE = { A: "T", T: "A", C: "G", G: "C" };
-    let lastReport = null;
-    let highRiskOnly = false;
-    let sortMode = "severity";
-    let selectedHitIndex = 0;
+    <script>
+    (function () {
+      const VALID_PAGES = ["home", "workbench", "about", "datasets", "diagnostics"];
 
-    function showError(msg) {
-      const box = document.getElementById("error-box");
-      if (!msg) { box.style.display = "none"; return; }
-      box.textContent = msg;
-      box.style.display = "block";
-    }
-
-    fetch("/api/health").then(r => r.json()).then(d => {
-      const el = document.getElementById("hw-status");
-      el.textContent = d.cuda_available ? "CUDA GPU Ready · SLA <180s" : "CPU Mode · SLA <180s";
-      el.classList.add("ok");
-    }).catch(() => {});
-
-    document.querySelectorAll(".tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const isSingle = btn.dataset.tab === "single";
-        document.getElementById("panel-single").classList.toggle("hidden", !isSingle);
-        document.getElementById("panel-batch").classList.toggle("hidden", isSingle);
-        document.getElementById("results-area").classList.add("hidden");
-        document.getElementById("batch-results").classList.add("hidden");
-        showError("");
-      });
-    });
-
-    function getVisibleHits() {
-      if (!lastReport) return [];
-      let rows = [...(lastReport.hits || [])];
-      if (highRiskOnly) {
-        rows = rows.filter(h => (h.severity_score || 0) >= 0.75 || (h.seed_mismatches || 0) >= 1);
-      }
-      if (sortMode === "severity") rows.sort((a, b) => (b.severity_score || 0) - (a.severity_score || 0));
-      if (sortMode === "position") rows.sort((a, b) => (a.position || 0) - (b.position || 0));
-      if (sortMode === "mismatches") rows.sort((a, b) => (a.mismatches || 0) - (b.mismatches || 0));
-      return rows;
-    }
-
-    function renderInspector(hit) {
-      const box = document.getElementById("inspector");
-      if (!hit || !lastReport) {
-        box.textContent = "No hits match the active filter.";
-        return;
-      }
-      const grna = (lastReport.grna || "").toUpperCase();
-      const targetSeq = (hit.target_seq || hit.sequence || "").toUpperCase();
-      const mmSet = new Set(hit.mismatch_positions || []);
-      const len = Math.max(grna.length, targetSeq.length);
-
-      let gCells = "", pCells = "", tCells = "";
-      for (let i = 0; i < len; i++) {
-        const g = grna[i] || "?";
-        let t = i < targetSeq.length ? targetSeq[i] : (mmSet.has(i) ? (ALT_BASE[g] || "X") : g);
-        const isMut = mmSet.has(i) || (g !== t && g !== "?" && t !== "?");
-        gCells += `<span class="cell grna">${g}</span>`;
-        pCells += isMut ? `<span class="cell tri">▲</span>` : `<span class="cell pipe">|</span>`;
-        tCells += isMut ? `<span class="cell mut">${t}</span>` : `<span class="cell match">${t}</span>`;
+      function getPageFromHash() {
+        const raw = (location.hash || "#/home").replace(/^#\/?/, "").trim().toLowerCase();
+        return VALID_PAGES.includes(raw) ? raw : "home";
       }
 
-      box.innerHTML = `
-        <div class="inspector-meta">
-          <strong>Locus:</strong> ${Number(hit.position).toLocaleString()} &nbsp;|&nbsp;
-          <strong>Severity:</strong> ${Number(hit.severity_score || 0).toFixed(4)} &nbsp;|&nbsp;
-          <strong>PAM:</strong> <span style="color:var(--cyan)">${hit.pam_motif || "N/A"}</span> &nbsp;|&nbsp;
-          <strong>Mismatches:</strong> <span class="risk-high">${hit.mismatches ?? mmSet.size}</span>
-          <span class="seed-tag">(Seed region: 3' indices 12–${Math.max(12, len - 1)})</span>
-        </div>
-        <div class="align-row"><span class="align-label">gRNA   :</span>${gCells}</div>
-        <div class="align-row"><span class="align-label">Pair   :</span>${pCells}</div>
-        <div class="align-row"><span class="align-label">Target :</span>${tCells}</div>
-      `;
-    }
-
-    function renderTable() {
-      const rows = getVisibleHits();
-      const tbody = document.getElementById("hits-tbody");
-      tbody.innerHTML = "";
-      if (selectedHitIndex >= rows.length) selectedHitIndex = 0;
-
-      rows.forEach((h, idx) => {
-        const high = (h.severity_score || 0) >= 0.75 || (h.seed_mismatches || 0) >= 1;
-        const tr = document.createElement("tr");
-        if (idx === selectedHitIndex) tr.classList.add("selected");
-        tr.innerHTML = `
-          <td>${idx + 1}</td>
-          <td style="color:${high ? "var(--accent)" : "inherit"};font-weight:${high ? 700 : 400}">${Number(h.position).toLocaleString()}</td>
-          <td class="${high ? "risk-high" : "risk-low"}">${Number(h.severity_score || 0).toFixed(4)}</td>
-          <td class="${(h.mismatches || 0) > 0 ? "risk-high" : ""}">${h.mismatches ?? 0}</td>
-          <td>${h.seed_mismatches ?? 0}</td>
-          <td>${h.pam_motif || "N/A"}</td>
-          <td>${h.pam_offset_bp ?? "-"}</td>
-          <td class="risk-high">${(h.mismatch_positions || []).join(", ") || "none"}</td>
-        `;
-        tr.addEventListener("click", () => {
-          selectedHitIndex = idx;
-          renderTable();
+      function setActivePage(page) {
+        const target = VALID_PAGES.includes(page) ? page : "home";
+        document.querySelectorAll(".page-section").forEach((sec) => {
+          sec.classList.toggle("hidden", sec.id !== `page-${target}`);
         });
-        tbody.appendChild(tr);
-      });
-
-      renderInspector(rows[selectedHitIndex]);
-    }
-
-    document.getElementById("single-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      showError("");
-      const btn = document.getElementById("scan-btn");
-      btn.disabled = true;
-      btn.textContent = "Scanning...";
-
-      try {
-        const fd = new FormData();
-        fd.append("grna", document.getElementById("grna").value);
-        fd.append("max_mismatches", document.getElementById("max-mm").value);
-        fd.append("backend", document.getElementById("backend").value);
-        fd.append("use_demo", document.getElementById("use-demo").checked);
-        fd.append("parity_check", document.getElementById("parity-check").checked);
-        const file = document.getElementById("fasta-file").files[0];
-        if (file) fd.append("fasta_file", file);
-
-        const res = await fetch("/api/scan", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Scan failed");
-
-        lastReport = data;
-        selectedHitIndex = 0;
-        const bases = data.bases_per_gpu
-          ? Object.entries(data.bases_per_gpu).map(([k, v]) => `${k}=${Number(v).toLocaleString()}`).join(", ")
-          : "N/A";
-        const parityStr = data.parity_match !== undefined
-          ? ` | Parity: ${data.parity_match ? "MATCH" : "MISMATCH"}`
-          : "";
-
-        document.getElementById("summary-bar").innerHTML = `
-          FASTA: <strong>${data.fasta_file}</strong> (${data.contig_id}) | Seq: ${Number(data.seq_len).toLocaleString()} bp | Backend: <strong>${data.backend.toUpperCase()}</strong> | Chunks: ${data.chunks_processed}<br/>
-          Elapsed: ${Number(data.elapsed_sec).toFixed(2)}s [${data.within_3m_sla ? "PASS (<3m)" : "OVER 3m SLA"}] | Throughput: ${Math.round(data.throughput_bp_per_sec).toLocaleString()} bp/s | Off-Target Hits: <strong>${(data.hits || []).length}</strong> | Bases/GPU: ${bases}${parityStr}
-        `;
-        document.getElementById("results-area").classList.remove("hidden");
-        renderTable();
-      } catch (err) {
-        showError(err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Run Off-Target Scan";
+        document.body.classList.toggle("workbench-mode", target === "workbench");
+        document.querySelectorAll(".nav-link").forEach((link) => {
+          const isMatch = link.dataset.page === target;
+          link.classList.toggle("active", isMatch);
+          if (isMatch) {
+            link.setAttribute("aria-current", "page");
+          } else {
+            link.removeAttribute("aria-current");
+          }
+        });
       }
-    });
 
-    document.getElementById("toggle-risk").addEventListener("click", (e) => {
-      highRiskOnly = !highRiskOnly;
-      e.target.textContent = highRiskOnly ? "Filter: High-Risk Only" : "Filter: All Hits";
-      selectedHitIndex = 0;
-      renderTable();
-    });
-    document.getElementById("sort-sev").addEventListener("click", () => { sortMode = "severity"; renderTable(); });
-    document.getElementById("sort-pos").addEventListener("click", () => { sortMode = "position"; renderTable(); });
-    document.getElementById("sort-mm").addEventListener("click", () => { sortMode = "mismatches"; renderTable(); });
+      window.addEventListener("hashchange", () => setActivePage(getPageFromHash()));
+      setActivePage(getPageFromHash());
+    })();
+  </script>
 
-    document.getElementById("dl-json").addEventListener("click", () => {
-      if (!lastReport) return;
-      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "geneweaver_scan_report.json";
-      a.click();
-    });
-
-    document.getElementById("dl-csv").addEventListener("click", async () => {
-      if (!lastReport) return;
-      const res = await fetch("/api/export-csv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hits: getVisibleHits() }),
-      });
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "geneweaver_hits.csv";
-      a.click();
-    });
-
-    document.getElementById("batch-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      showError("");
-      const btn = document.getElementById("batch-btn");
-      btn.disabled = true;
-      btn.textContent = "Ranking...";
-      try {
-        const fd = new FormData();
-        fd.append("grnas_text", document.getElementById("batch-grnas").value);
-        fd.append("max_mismatches", document.getElementById("batch-mm").value);
-        fd.append("use_demo", document.getElementById("batch-demo").checked);
-        const file = document.getElementById("batch-fasta").files[0];
-        if (file) fd.append("fasta_file", file);
-
-        const res = await fetch("/api/batch-grna", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Batch scan failed");
-
-        const out = document.getElementById("batch-results");
-        out.classList.remove("hidden");
-        out.innerHTML = `
-          <div style="margin-bottom:12px;">
-            Recommended Safest gRNA: <strong style="color:var(--green);font-family:var(--mono);">${data.recommended_grna}</strong>
-          </div>
-          <table>
-            <thead>
-              <tr><th>Rank</th><th>gRNA Sequence</th><th>Off-Target Hits</th><th>Max Severity</th><th>Elapsed (s)</th><th>SLA</th></tr>
-            </thead>
-            <tbody>
-              ${data.guides.map((g, i) => `
-                <tr>
-                  <td>${i + 1}</td>
-                  <td>${g.grna}</td>
-                  <td>${g.hit_count}</td>
-                  <td>${Number(g.max_severity_score).toFixed(4)}</td>
-                  <td>${Number(g.elapsed_sec).toFixed(3)}</td>
-                  <td style="color:${g.within_3m_sla ? "var(--green)" : "var(--red)"}">${g.within_3m_sla ? "PASS" : "FAIL"}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        `;
-      } catch (err) {
-        showError(err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Rank Candidate gRNAs";
+  <script>
+    (function () {
+      function findDiagOutput() {
+        return (
+          document.getElementById("diag-output") ||
+          document.getElementById("diagnostics-output") ||
+          document.querySelector("#page-diagnostics pre")
+        );
       }
-    });
+
+      function findDiagStatus() {
+        return (
+          document.getElementById("diag-status") ||
+          document.getElementById("diagnostics-status")
+        );
+      }
+
+      async function runSystemCheck() {
+        const out = findDiagOutput();
+        const status = findDiagStatus();
+        if (status) status.textContent = "Checking...";
+        if (out) out.textContent = "Running /api/diagnostics check...";
+
+        const endpoints = ["/api/diagnostics", "/api/health"];
+        let lastError = null;
+
+        for (const ep of endpoints) {
+          try {
+            const res = await fetch(ep, { cache: "no-store" });
+            const text = await res.text();
+            let parsed;
+            try {
+              parsed = JSON.parse(text);
+            } catch (_) {
+              parsed = { raw: text };
+            }
+            if (!res.ok) {
+              throw new Error(`${ep} returned HTTP ${res.status}: ${text.slice(0, 200)}`);
+            }
+            const payload = {
+              endpoint: ep,
+              checked_at: new Date().toISOString(),
+              result: parsed,
+            };
+            if (out) out.textContent = JSON.stringify(payload, null, 2);
+            if (status) status.textContent = `OK via ${ep}`;
+            return;
+          } catch (err) {
+            lastError = err;
+          }
+        }
+
+        const errMsg = String(lastError && lastError.message ? lastError.message : lastError);
+        if (out) {
+          out.textContent = JSON.stringify(
+            { status: "error", message: errMsg, hint: "Check FastAPI /api/diagnostics route and server logs." },
+            null,
+            2
+          );
+        }
+        if (status) status.textContent = "Check failed";
+      }
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button, [role='button']");
+        if (!btn) return;
+        const label = (btn.textContent || "").trim().toLowerCase();
+        const id = (btn.id || "").toLowerCase();
+        if (
+          id.includes("system-check") ||
+          id.includes("diag") ||
+          label.includes("system check") ||
+          label.includes("run check")
+        ) {
+          e.preventDefault();
+          runSystemCheck();
+        }
+      });
+    })();
+  </script>
+
+
+    <script>
+    (function () {
+      const btn = document.getElementById("run-diag-btn");
+      const clearBtn = document.getElementById("clear-errors-btn");
+      const errorLog = document.getElementById("error-log");
+      if (!btn) return;
+
+      function appendError(msg) {
+        if (!errorLog) return;
+        const ts = new Date().toISOString();
+        if (errorLog.textContent.trim() === "No errors recorded.") {
+          errorLog.textContent = "";
+        }
+        errorLog.textContent += `[${ts}] ${msg}\n`;
+      }
+
+      function renderUnifiedDiag(payload, endpoint) {
+        const checksEl = document.getElementById("diag-checks");
+        const diagCard = document.getElementById("diagnostics-card");
+        const checks = Array.isArray(payload.checks)
+          ? payload.checks
+          : (payload.data && Array.isArray(payload.data.checks) ? payload.data.checks : []);
+
+        if (checksEl) {
+          const rows = checks.map((c) => {
+            const badge = c.ok ? "PASS" : "WARN";
+            return `- [${badge}] ${c.name}: ${c.detail || ""}`;
+          });
+          rows.push(`- Endpoint: ${endpoint} (${new Date().toISOString()})`);
+          checksEl.textContent = rows.join("\n");
+        }
+
+        if (diagCard) {
+          diagCard.querySelectorAll("*").forEach((el) => {
+            if (el.children.length === 0 && el.textContent.trim() === "Not run yet") {
+              el.textContent = payload.ok !== false ? "OK (checks complete)" : "Warning";
+            }
+          });
+        }
+      }
+
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const checksEl = document.getElementById("diag-checks");
+        if (checksEl) checksEl.textContent = "Running /api/diagnostics...";
+
+        try {
+          const res = await fetch("/api/diagnostics", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          renderUnifiedDiag(data, "/api/diagnostics");
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : err);
+          if (checksEl) checksEl.textContent = `Check failed: ${msg}`;
+          appendError(`/api/diagnostics -> ${msg}`);
+        }
+      }, true);
+
+      if (clearBtn && errorLog) {
+        clearBtn.addEventListener("click", () => {
+          errorLog.textContent = "No errors recorded.";
+        });
+      }
+    })();
   </script>
 </body>
 </html>
