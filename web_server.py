@@ -248,3 +248,50 @@ async def export_csv(payload: Dict[str, Any]) -> StreamingResponse:
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=geneweaver_hits.csv"},
     )
+
+
+from pydantic import BaseModel, Field
+from app_core.database_scanner import scan_database
+
+REPORTS_DIR = Path(__file__).parent / "reports"
+
+
+class DatabaseScanRequest(BaseModel):
+    db_path: str = Field(..., min_length=1)
+    guides: List[str] | None = None
+    max_mismatches: int = Field(default=3, ge=0, le=8)
+    batch_size: int = Field(default=25, ge=1, le=5000)
+    backend: str = Field(default="cpu")
+    save_report: bool = Field(default=True)
+
+
+@app.post("/api/database-scan")
+def api_database_scan(req: DatabaseScanRequest) -> Dict[str, Any]:
+    try:
+        return scan_database(
+            db_path=req.db_path,
+            guides=req.guides,
+            max_mismatches=req.max_mismatches,
+            batch_size=req.batch_size,
+            backend=req.backend,
+            reports_dir=REPORTS_DIR if req.save_report else None,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/reports")
+def list_reports() -> Dict[str, Any]:
+    if not REPORTS_DIR.exists():
+        return {"reports": []}
+    items = []
+    for run_dir in sorted(REPORTS_DIR.iterdir(), reverse=True):
+        if run_dir.is_dir() and (run_dir / "report.json").is_file():
+            items.append({
+                "run_id": run_dir.name,
+                "report_json": str(run_dir / "report.json"),
+                "report_md": str(run_dir / "report.md"),
+            })
+    return {"reports": items[:50]}

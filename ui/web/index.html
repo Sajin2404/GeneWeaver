@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -579,6 +579,8 @@
       max-width: 100%;
     }
 
+  .page-section.hidden { display: none !important; }
+body:not([data-page="diagnostics"]) #diagnostics-card { display: none !important; }
   </style>
 </head>
 <body>
@@ -1079,7 +1081,7 @@ ACGTACGTACGTACGTACGTAGGNNNNNNNNNNACGTACGTACGTACGTACGTAGGTTTTTTTTTTACGTACGTACGTAC
         document.querySelectorAll(".page-section").forEach((sec) => {
           sec.classList.toggle("hidden", sec.id !== `page-${target}`);
         });
-        document.body.classList.toggle("workbench-mode", target === "workbench");
+        document.body.dataset.page = target; document.body.classList.toggle("workbench-mode", target === "workbench");
         document.querySelectorAll(".nav-link").forEach((link) => {
           const isMatch = link.dataset.page === target;
           link.classList.toggle("active", isMatch);
@@ -1246,3 +1248,4 @@ ACGTACGTACGTACGTACGTAGGNNNNNNNNNNACGTACGTACGTACGTACGTAGGTTTTTTTTTTACGTACGTACGTAC
   </script>
 </body>
 </html>
+
